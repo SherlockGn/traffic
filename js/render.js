@@ -27,6 +27,17 @@ var Scene3D = (function () {
   // height of the centre of the lens stack
   var HOOD_Y = 24.5;
 
+  // A seven segment display, the kind that shows every digit and looks like
+  // an eight when all of its segments are lit.  Which segments each digit
+  // lights: a, b, c, d, e, f, g.
+  var SEG_ON = [
+    [1, 1, 1, 1, 1, 1, 0], [0, 1, 1, 0, 0, 0, 0], [1, 1, 0, 1, 1, 0, 1],
+    [1, 1, 1, 1, 0, 0, 1], [0, 1, 1, 0, 0, 1, 1], [1, 0, 1, 1, 0, 1, 1],
+    [1, 0, 1, 1, 1, 1, 1], [1, 1, 1, 0, 0, 0, 0], [1, 1, 1, 1, 1, 1, 1],
+    [1, 1, 1, 1, 0, 1, 1]
+  ];
+  var SEG_DASH = [0, 0, 0, 0, 0, 0, 1];
+
   // chase camera: distance behind the car, how high it sits, how far ahead
   // of the car it looks, and how long the move in and out takes
   var FOLLOW_DIST = 50;
@@ -78,8 +89,10 @@ var Scene3D = (function () {
     // in.  A junction with protected turns shows a head for every lane.
     var lats = node.light.arrows ? ARTERYAL_OFF
       : [lane.groupSize > 1 ? ARTERYAL_OFF[1] : CFG.LANE_OFF];
-    // the pole stands clear of the road and of the junction
-    var lat = Math.max(half, boxHalf) + 7;
+    // the pole stands clear of the road and of the junction; a junction with
+    // protected turns needs a little more room, for the countdown that
+    // hangs beside the right turn arrow
+    var lat = Math.max(half, boxHalf) + (node.light.arrows ? 12 : 7);
     return {
       x: node.x + t.x * (boxHalf + 8) + r.x * lat,
       z: node.y + t.y * (boxHalf + 8) + r.y * lat,
@@ -1421,6 +1434,25 @@ var Scene3D = (function () {
       }
       var laneTrimGeo = mergeParts(laneTrimParts);
 
+      // A seven segment display, the kind that shows every digit and looks
+      // like an eight when all of its segments are lit.  Two digits side by
+      // side, for the countdown.
+      var SEG_W = 2.7, SEG_H = 4.4, SEG_T = 0.46, SEG_GAP = 0.8, SEG_D = 0.16;
+      var segBox = new THREE.BoxGeometry(1, 1, 1);
+      // a, b, c, d, e, f, g: where every segment of a digit sits
+      var segAt = [
+        [SEG_W, SEG_T, 0, SEG_H / 2 - SEG_T / 2],
+        [SEG_T, SEG_H / 2 - SEG_T, SEG_W / 2 - SEG_T / 2, SEG_H / 4],
+        [SEG_T, SEG_H / 2 - SEG_T, SEG_W / 2 - SEG_T / 2, -SEG_H / 4],
+        [SEG_W, SEG_T, 0, -SEG_H / 2 + SEG_T / 2],
+        [SEG_T, SEG_H / 2 - SEG_T, -SEG_W / 2 + SEG_T / 2, -SEG_H / 4],
+        [SEG_T, SEG_H / 2 - SEG_T, -SEG_W / 2 + SEG_T / 2, SEG_H / 4],
+        [SEG_W, SEG_T, 0, 0]
+      ];
+      // the box the countdown sits in
+      var cdHousingGeo = new THREE.BoxGeometry(7.4, 5.7, 2.0);
+      var cdPanelGeo = new THREE.BoxGeometry(6.6, 4.9, 0.4);
+
       // the backing plate, a frame around the lens column and a frame around
       // the back of the plate: both frames light up in the colour of the
       // signal, so the state can be read from the front and from behind
@@ -1553,6 +1585,16 @@ var Scene3D = (function () {
             g.add(hang);
           }
 
+          // the countdown hangs beside the right turn arrow, so it needs a
+          // hanger of its own
+          var cdRel = lats[lats.length - 1] - lats[0] + 8.0;
+          if (isArrow) {
+            var cdHang = new THREE.Mesh(hangGeo, poleMat);
+            cdHang.scale.y = 5.45 / 1.8;
+            cdHang.position.set(-reach + cdRel, 33.6, 0);
+            g.add(cdHang);
+          }
+
           // the head itself hangs from the end of the arm
           var head = new THREE.Group();
           head.position.set(-reach, 0, 0);
@@ -1600,6 +1642,32 @@ var Scene3D = (function () {
                 lg.add(lHalo);
               }
             }
+            // the countdown that hangs beside the right turn arrow: the
+            // seconds until the next change of any of the three arrows
+            var cd = new THREE.Group();
+            cd.position.set(cdRel, 28, 0);
+            lane.add(cd);
+            var cdHousing = new THREE.Mesh(cdHousingGeo, laneFrameMat);
+            cd.add(cdHousing);
+            var cdPanel = new THREE.Mesh(cdPanelGeo, laneDarkMat);
+            cdPanel.position.z = 0.8;
+            cd.add(cdPanel);
+            var cdMats = [];
+            for (var cdg = 0; cdg < 2; cdg++) {
+              var cdx = (cdg === 0 ? -1 : 1) * (SEG_W + SEG_GAP) / 2;
+              for (var cds = 0; cds < 7; cds++) {
+                var cdMat = new THREE.MeshStandardMaterial({
+                  color: 0x2a2f38, roughness: 0.6, emissive: 0x000000, emissiveIntensity: 0
+                });
+                var cdSeg = new THREE.Mesh(segBox, cdMat);
+                cdSeg.scale.set(segAt[cds][0], segAt[cds][1], SEG_D);
+                cdSeg.position.set(cdx + segAt[cds][2], segAt[cds][3], 1.05);
+                cd.add(cdSeg);
+                cdMats.push(cdMat);
+              }
+            }
+            sp.countdown = { mats: cdMats };
+
             sp.laneMats = arrowMats[sp.axis];
             sp.laneHalos = arrowHalos[sp.axis];
             sp.laneTrims = arrowTrims[sp.axis];
@@ -1820,6 +1888,8 @@ var Scene3D = (function () {
           applyLane(asp.laneMats, asp.laneHalos, asp.laneTrims, 'left', light.laneSignal(asp.axis, 'left'));
           applyLane(asp.laneMats, asp.laneHalos, asp.laneTrims, 'straight', light.laneSignal(asp.axis, 'straight'));
           applyLane(asp.laneMats, asp.laneHalos, asp.laneTrims, 'right', light.laneSignal(asp.axis, 'right'));
+          // the countdown beside the right turn arrow
+          if (asp.countdown) applyCountdown(asp.countdown, light.countdown(asp.axis));
         }
       }
 
@@ -1855,6 +1925,29 @@ var Scene3D = (function () {
         var hex = state === 'go' ? LENS[2].on : state === 'caution' ? LENS[1].on : LENS[0].on;
         trims[turn].emissive.setHex(hex);
         trims[turn].color.setHex(0x6b4d12);
+      }
+    }
+
+    // The countdown of an approach: two digits of a seven segment display,
+    // in the colour of the left turn arrow of the same approach.  A dash
+    // means there is no countdown to show.
+    function applyCountdown(cd, info) {
+      var on = info.color === 'go';
+      var hex = on ? LENS[2].on : LENS[0].on;
+      var off = on ? LENS[2].off : LENS[0].off;
+      var n = info.seconds;
+      var text = (n === null || n === undefined) ? '--'
+        : (n < 10 ? '0' + n : (n > 99 ? '99' : '' + n));
+      for (var d = 0; d < 2; d++) {
+        var ch = text.charAt(d);
+        var segs = ch === '-' ? SEG_DASH : SEG_ON[+ch];
+        for (var s = 0; s < 7; s++) {
+          var mat = cd.mats[d * 7 + s];
+          var lit = !!(segs && segs[s]);
+          mat.color.setHex(lit ? hex : off);
+          mat.emissive.setHex(lit ? hex : 0x000000);
+          mat.emissiveIntensity = lit ? 1.7 : 0;
+        }
       }
     }
 

@@ -125,19 +125,95 @@ TrafficLight.prototype.currentPhase = function () {
   return { axis: 'H', kind: 'yellow' };
 };
 
+// the phases of a junction with protected turns, in the order they run,
+// each with the length it lasts
+TrafficLight.prototype.arrowPhases = function () {
+  var g = this.greenTime, y = this.yellowTime, l = this.leftTime();
+  return [
+    { axis: 'V', kind: 'through', dur: g },
+    { axis: 'V', kind: 'yellow', dur: y },
+    { axis: 'V', kind: 'left', dur: l },
+    { axis: 'H', kind: 'through', dur: g },
+    { axis: 'H', kind: 'yellow', dur: y },
+    { axis: 'H', kind: 'left', dur: l }
+  ];
+};
+
 // the phase of a junction with protected turns, worked out from the clock
 TrafficLight.prototype.arrowPhase = function () {
-  var g = this.greenTime, y = this.yellowTime, l = this.leftTime();
-  var list = [
-    ['V', 'through', g], ['V', 'yellow', y], ['V', 'left', l],
-    ['H', 'through', g], ['H', 'yellow', y], ['H', 'left', l]
-  ];
+  var list = this.arrowPhases();
   var u = this.clock % this.cycleLen();
   for (var i = 0; i < list.length; i++) {
-    if (u < list[i][2]) return { axis: list[i][0], kind: list[i][1] };
-    u -= list[i][2];
+    if (u < list[i].dur) return { axis: list[i].axis, kind: list[i].kind };
+    u -= list[i].dur;
   }
   return { axis: 'V', kind: 'through' };
+};
+
+// the state of the three arrows of one approach in one phase: the arrows
+// that change at the same time share the state
+TrafficLight.prototype.groupState = function (phase, axis) {
+  var straight = 'stop', left = 'stop';
+  if (phase.axis === axis) {
+    if (phase.kind === 'through') straight = 'go';
+    else if (phase.kind === 'yellow') straight = 'caution';
+    else left = 'go';
+  }
+  var right = 'stop';
+  if (this.rightOnRed) right = 'go';
+  else if (phase.axis === axis && phase.kind === 'through') right = 'go';
+  return straight + '/' + left + '/' + right;
+};
+
+// The countdown of one approach: the seconds until the next change of any
+// of its three arrows, and the colour of its left turn arrow.  The seconds
+// are null when there is nothing to count down to: a junction under manual
+// control waits for the driver, a junction in all red stays as it is.
+TrafficLight.prototype.countdown = function (axis) {
+  if (!this.arrows) return { seconds: null, color: 'stop' };
+  if (this.allRed) return { seconds: null, color: 'stop' };
+  if (this.manual) return this.manualCountdown(axis);
+
+  var list = this.arrowPhases();
+  var u = this.clock % this.cycleLen();
+  // the phase the junction is in and how far into it the clock is
+  var i = 0, start = 0;
+  while (i < list.length - 1 && u >= start + list[i].dur) {
+    start += list[i].dur;
+    i++;
+  }
+  var cur = list[i];
+  var color = (cur.axis === axis && cur.kind === 'left') ? 'go' : 'stop';
+  // walk the phases that follow and find the first one that changes
+  // anything on this approach
+  var prev = this.groupState(cur, axis);
+  var t = start + cur.dur;
+  for (var k = 1; k <= list.length; k++) {
+    var idx = (i + k) % list.length;
+    var st = this.groupState(list[idx], axis);
+    if (st !== prev) {
+      return { seconds: Math.max(0, Math.ceil(t - u)), color: color };
+    }
+    prev = st;
+    t += list[idx].dur;
+  }
+  return { seconds: null, color: color };
+};
+
+// the countdown of a junction under manual control: only the yellow phases
+// run on a clock of their own, the green ones wait for the driver to hand
+// the green over
+TrafficLight.prototype.manualCountdown = function (axis) {
+  var map = {
+    VA: ['V', 'through'], YA: ['V', 'yellow'], LA: ['V', 'left'],
+    HB: ['H', 'through'], YB: ['H', 'yellow'], LB: ['H', 'left']
+  };
+  var m = map[this.state];
+  if (!m) return { seconds: null, color: 'stop' };
+  var color = (m[0] === axis && m[1] === 'left') ? 'go' : 'stop';
+  if (m[1] !== 'yellow' || m[0] !== axis) return { seconds: null, color: color };
+  var left = Math.max(0, this.yellowTime - this.stateTimer);
+  return { seconds: Math.ceil(left), color: color };
 };
 
 // The state of a turn arrow: 'go' when the turn may go, 'stop' when it may
