@@ -991,8 +991,9 @@ Simulation.prototype.populate = function (count) {
       s = Math.min(head - 20, -7);
     } else {
       lane = net.lanes[pick(ids)];
-      // on the wide roads the car starts in the middle lane
-      if (lane.groupLanes && lane.groupLanes.length > 1) lane = lane.groupLanes[1];
+      // The car keeps the lane it was picked for.  On a wide road the lane
+      // it is in is the lane it drives in, and that lane says where it goes
+      // at the junction ahead: the paint on the road says so.
       // The car starts before the stop line of the junction it is heading
       // for: a car that starts over the line would be pulled back to it.
       var line = lane.len - stopGap(this, lane) - 14;
@@ -1042,16 +1043,17 @@ Simulation.prototype.addCar = function (type, color) {
   lanes.sort(function (a, b) { return a.d - b.d; });
 
   for (i = 0; i < lanes.length; i++) {
+    var lane = lanes[i].lane;
     // the car has to start before the stop line of the junction ahead
-    var line = lanes[i].lane.len - stopGap(this, lanes[i].lane) - 14;
-    var s = freeSpot(lanes[i].lane, carLen, line);
+    var line = lane.len - stopGap(this, lane) - 14;
+    var s = freeSpot(lane, carLen, line);
     if (s < 0) continue;
-    var lane2 = lanes[i].lane;
-    if (lane2.groupLanes && lane2.groupLanes.length > 1) lane2 = lane2.groupLanes[1];
-    var car = new Vehicle(lane2, s);
+    // The car keeps the lane it was put in.  On a wide road that lane says
+    // where it goes at the junction ahead: the paint on the road says so.
+    var car = new Vehicle(lane, s);
     car.setType(type);
     car.color = color;
-    car.dest = this.pickDestination(backOf(lanes[i].lane.dir));
+    car.dest = this.pickDestination(backOf(lane.dir));
     car.insert();
     this.cars.push(car);
     return car;

@@ -517,28 +517,35 @@ Network.prototype.nextDirection = function (node, incomingDir, dest, hasRoom, cl
   ];
   // The lane the car is driving in decides the turn it makes.  On a wide road
   // a car in the left lane has to turn left or turn around, and a car in the
-  // right lane has to turn right: the paint on the road says so.
-  if (turns) {
-    var kept = [];
-    for (var t = 0; t < cands.length; t++) {
-      if (turns.indexOf(cands[t].turn) >= 0) kept.push(cands[t]);
+  // right lane has to turn right: the paint on the road says so.  The ways the
+  // lane allows are tried in the order they are given, and the first one that
+  // is open is the way the car goes: the lane of the car picks the way out,
+  // there is no dice on a wide road.
+  var pool = cands;
+  if (turns && turns.length) {
+    pool = [];
+    for (var t = 0; t < turns.length; t++) {
+      for (var c = 0; c < cands.length; c++) {
+        if (cands[c].turn === turns[t]) pool.push(cands[c]);
+      }
     }
-    if (kept.length) cands = kept;
+    if (!pool.length) pool = cands;
   }
   var options = [];
-  for (var i = 0; i < cands.length; i++) {
-    var group = node.outLanes[cands[i].dir] || [];
-    var lane = this.laneForTurn(group, cands[i].turn);
+  for (var i = 0; i < pool.length; i++) {
+    var cand = pool[i];
+    var group = node.outLanes[cand.dir] || [];
+    var lane = this.laneForTurn(group, cand.turn);
     if (lane) {
       options.push({
-        lane: lane, group: group, dir: cands[i].dir, turn: cands[i].turn,
-        w: cands[i].w, free: !hasRoom || hasRoom(lane)
+        lane: lane, group: group, dir: cand.dir, turn: cand.turn,
+        w: cand.w, free: !hasRoom || hasRoom(lane)
       });
-    } else if (!closed && this.leavesMap(node, cands[i].dir)) {
+    } else if (!closed && this.leavesMap(node, cand.dir)) {
       // leaving on the intended side is what the driver wants
-      var w = (dest !== undefined && cands[i].dir === dest) ? 1200
-            : (cands[i].turn === 'straight' ? 12 : 6);
-      options.push({ exit: true, dir: cands[i].dir, turn: cands[i].turn, w: w, free: true });
+      var w = (dest !== undefined && cand.dir === dest) ? 1200
+            : (cand.turn === 'straight' ? 12 : 6);
+      options.push({ exit: true, dir: cand.dir, turn: cand.turn, w: w, free: true });
     }
   }
   // The route is picked once, here, so it has to be picked sensibly: a way out
@@ -549,6 +556,9 @@ Network.prototype.nextDirection = function (node, incomingDir, dest, hasRoom, cl
   for (i = 0; i < options.length; i++) if (options[i].free) free.push(options[i]);
   if (free.length) options = free;
   if (!options.length) return null;
+
+  // on a wide road the lane of the car has the last word
+  if (pool !== cands) return options[0];
 
   var total = 0, j;
   for (j = 0; j < options.length; j++) total += options[j].w;
