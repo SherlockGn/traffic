@@ -869,29 +869,70 @@ var Scenery = (function () {
         add(cheek, 0xf3a6a6);
       }
 
-      // the nose and the mouth under it
-      var nose = new THREE.SphereGeometry(0.65, 10, 8);
-      nose.scale(1.25, 0.75, 0.7);
-      nose.translate(cx, G + 5.5, cz + 5.1);
+      // the nose
+      var nose = new THREE.SphereGeometry(0.62, 12, 10);
+      nose.scale(1.15, 0.8, 0.75);
+      nose.translate(cx, G + 5.5, cz + 5.05);
       add(nose, 0xe07a86);
-      var line = new THREE.BoxGeometry(0.22, 1.1, 0.22);
-      line.translate(cx, G + 4.7, cz + 5.0);
-      add(line, 0x4a3a3a);
-      for (s = -1; s <= 1; s += 2) {
-        var mouth = new THREE.TorusGeometry(0.85, 0.14, 6, 12, Math.PI);
-        mouth.rotateZ(s > 0 ? Math.PI : 0);
-        mouth.translate(cx + s * 0.85, G + 4.2, cz + 4.9);
-        add(mouth, 0x4a3a3a);
+
+      /* The mouth and the whiskers are drawn on the skin of the head, so
+         they follow its curve instead of floating in front of it. */
+      var HA = 5.94, HB = 5.38, HC = 5.26;
+      // how far out the skin is at that spot on the face
+      function faceZ(x, y) {
+        var k = 1 - (x * x) / (HA * HA) - (y * y) / (HB * HB);
+        return HC * Math.sqrt(k > 0.02 ? k : 0.02);
+      }
+      // a point on the skin, a little proud of it
+      function facePt(x, y, lift) {
+        return new THREE.Vector3(x, y, faceZ(x, y) + lift);
+      }
+      // a short bar between two points of the face
+      function bar(a, b, thick, hex) {
+        var dir = new THREE.Vector3().subVectors(b, a);
+        var len = dir.length();
+        if (len < 0.01) return;
+        var g = new THREE.CylinderGeometry(thick, thick, len, 6);
+        var q = new THREE.Quaternion().setFromUnitVectors(
+          new THREE.Vector3(0, 1, 0), dir.normalize());
+        g.applyQuaternion(q);
+        g.translate(cx + (a.x + b.x) / 2, G + 6.4 + (a.y + b.y) / 2,
+          cz + (a.z + b.z) / 2);
+        add(g, hex);
       }
 
-      // the whiskers
-      for (s = -1; s <= 1; s += 2) {
-        for (i = 0; i < 3; i++) {
-          var wh = new THREE.BoxGeometry(3.2, 0.16, 0.16);
-          wh.rotateZ((i - 1) * 0.3);
-          wh.rotateY(s * 0.25);
-          wh.translate(cx + s * 4.4, G + 5.4 + (i - 1) * 0.9, cz + 3.4);
-          add(wh, 0xe6dccb);
+      // the line from the nose down to the mouth
+      bar(facePt(0, -1.3, 0.08), facePt(0, -1.75, 0.08), 0.11, 0x4a3a3a);
+
+      // the two curves of the mouth: each one dips down and comes back up
+      for (var m = -1; m <= 1; m += 2) {
+        var px = 0, py = -1.75;
+        for (var j = 1; j <= 6; j++) {
+          var t = j / 6;
+          var mx = m * 1.9 * t;
+          var my = -1.75 - 0.6 * Math.sin(Math.PI * t * 0.9);
+          bar(facePt(px, py, 0.08), facePt(mx, my, 0.08), 0.12, 0x4a3a3a);
+          px = mx; py = my;
+        }
+      }
+
+      // the whiskers, three on each side, below the eyes.  They start
+      // thick at the muzzle and thin out towards the tip
+      for (m = -1; m <= 1; m += 2) {
+        for (j = 0; j < 3; j++) {
+          var ry = -1.4 - j * 0.75;
+          var ty = ry + (j === 0 ? 0.7 : j === 1 ? 0 : -0.7);
+          var root = facePt(m * 2.3, ry, 0.12);
+          var tip = new THREE.Vector3(m * 6.4, ty, root.z - 0.9);
+          var dir = new THREE.Vector3().subVectors(tip, root);
+          var len = dir.length();
+          var w = new THREE.CylinderGeometry(0.04, 0.13, len, 6);
+          var q = new THREE.Quaternion().setFromUnitVectors(
+            new THREE.Vector3(0, 1, 0), dir.normalize());
+          w.applyQuaternion(q);
+          w.translate(cx + (root.x + tip.x) / 2, G + 6.4 + (root.y + tip.y) / 2,
+            cz + (root.z + tip.z) / 2);
+          add(w, 0xe6dccb);
         }
       }
 
