@@ -43,6 +43,10 @@ var Scene3D = (function () {
   var FOLLOW_DIST = 50;
   var FOLLOW_EL = 0.36;
   var FOLLOW_AHEAD = 2;
+  // the camera that sits low on the road behind the car
+  var FOLLOW_LOW_DIST = 22;
+  var FOLLOW_LOW_EL = 0.14;
+  var FOLLOW_LOW_AHEAD = 12;
   var FOLLOW_IN = 1.2;
   var FOLLOW_OUT = 1.0;
 
@@ -647,7 +651,9 @@ var Scene3D = (function () {
     return models;
   }
   function create(canvas) {
-    var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+    var renderer = new THREE.WebGLRenderer({
+      canvas: canvas, antialias: true, preserveDrawingBuffer: true
+    });
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -659,6 +665,13 @@ var Scene3D = (function () {
     var WORLD_W = CFG.MARGIN_X * 2 + (CFG.COLS - 1) * CFG.BLOCK_X + CFG.STUB;
     var WORLD_H = CFG.MARGIN_Y * 2 + (CFG.ROWS - 1) * CFG.BLOCK_Y + CFG.STUB;
     var cam = { tx: WORLD_W / 2, ty: 0, tz: WORLD_H / 2, az: 0.72, el: 0.72, zoom: 1, r: 600 };
+
+    // the view the camera is in: the whole map, a junction from above, a car
+    // from close behind it, or a slow movie shot over the map
+    var viewMode = 'free';
+    var movie = { t: 0, az: 0.72 };
+    var home = { x: WORLD_W / 2, y: WORLD_H / 2 };
+    var junction = { x: WORLD_W / 2, y: WORLD_H / 2 };
 
     // chase camera state: the car we follow, the smoothed heading it is seen
     // from, and the pose the camera is easing towards
@@ -720,14 +733,36 @@ var Scene3D = (function () {
       }
       var p = car.pos();
       var dx = Math.cos(follow.angle), dz = Math.sin(follow.angle);
-      var back = FOLLOW_DIST * Math.cos(FOLLOW_EL);
+      // the low camera sits close behind the car, almost on the road
+      var dist = follow.low ? FOLLOW_LOW_DIST : FOLLOW_DIST;
+      var el = follow.low ? FOLLOW_LOW_EL : FOLLOW_EL;
+      var ahead = follow.low ? FOLLOW_LOW_AHEAD : FOLLOW_AHEAD;
+      var back = dist * Math.cos(el);
       return {
         px: p.x - dx * back,
-        py: FOLLOW_DIST * Math.sin(FOLLOW_EL),
+        py: dist * Math.sin(el),
         pz: p.y - dz * back,
-        tx: p.x + dx * FOLLOW_AHEAD,
-        ty: 3.4,
-        tz: p.y + dz * FOLLOW_AHEAD
+        tx: p.x + dx * ahead,
+        ty: follow.low ? 1.8 : 3.4,
+        tz: p.y + dz * ahead
+      };
+    }
+
+    // the movie shot: the camera drifts slowly around the map, low down
+    function moviePose(dt) {
+      movie.t += dt;
+      var t = movie.t;
+      var base = fitRadius();
+      var az = movie.az + t * 0.05;
+      var el = 0.24 + Math.sin(t * 0.06) * 0.07;
+      var r = base * (0.62 + Math.sin(t * 0.04) * 0.08);
+      var cx = home.x + Math.sin(t * 0.05) * base * 0.16;
+      var cz = home.y + Math.cos(t * 0.037) * base * 0.12;
+      return {
+        px: cx + Math.sin(az) * Math.cos(el) * r,
+        py: Math.sin(el) * r,
+        pz: cz + Math.cos(az) * Math.cos(el) * r,
+        tx: cx, ty: 0, tz: cz
       };
     }
 
@@ -752,6 +787,14 @@ var Scene3D = (function () {
         }
         if (!alive) {
           follow.leaving = true;
+          if (viewMode === 'chase') {
+            // the chase is over, the map comes back
+            viewMode = 'free';
+            cam.el = 0.72;
+            cam.zoom = 1;
+            cam.tx = home.x;
+            cam.tz = home.y;
+          }
           startAnim(FOLLOW_OUT);
         }
       }
@@ -761,7 +804,10 @@ var Scene3D = (function () {
         follow.ready = false;
       }
 
-      var d = (follow.car && !follow.leaving) ? followPose(dt) : freePose();
+      var d;
+      if (follow.car && !follow.leaving) d = followPose(dt);
+      else if (viewMode === 'movie') d = moviePose(dt);
+      else d = freePose();
       var px = d.px, py = d.py, pz = d.pz, tx = d.tx, ty = d.ty, tz = d.tz;
 
       if (camAnim.active) {
@@ -1126,6 +1172,20 @@ var Scene3D = (function () {
       }
       cam.tx = (fx0 + fx1) / 2;
       cam.tz = (fz0 + fz1) / 2;
+      // where the camera goes back to, and the junction in the middle of the
+      // map, the one with the arrow lights
+      home.x = cam.tx;
+      home.y = cam.tz;
+      junction.x = cam.tx;
+      junction.y = cam.tz;
+      for (i = 0; i < net.nodes.length; i++) {
+        var jn = net.nodes[i];
+        if (jn.light && jn.light.arrows) {
+          junction.x = jn.x;
+          junction.y = jn.y;
+          break;
+        }
+      }
       var so2 = sunOffset();
       sun.target.position.set(cam.tx, 0, cam.tz);
       sun.position.set(cam.tx + so2.x, so2.y, cam.tz + so2.z);
@@ -2166,21 +2226,90 @@ var Scene3D = (function () {
     }
 
     // start following a car, or let go of the one being followed
-    function followCar(car) {
+    function followCar(car, low) {
       follow.car = car;
       follow.leaving = false;
       follow.ready = false;
+      follow.low = !!low;
       startAnim(FOLLOW_IN);
     }
 
     function unfollow() {
       if (!follow.car) return;
       follow.leaving = true;
+      if (viewMode === 'chase') {
+        viewMode = 'free';
+        cam.el = 0.72;
+        cam.zoom = 1;
+        cam.tx = home.x;
+        cam.tz = home.y;
+      }
       startAnim(FOLLOW_OUT);
+    }
+
+    // the views the camera can take: the whole map, a junction from high
+    // above, a car from close behind it, or a slow movie shot
+    function setView(mode, car) {
+      if (mode === 'chase') {
+        if (!car) return;
+        viewMode = 'chase';
+        followCar(car, true);
+        return;
+      }
+      // let go of the car we were following
+      if (follow.car) {
+        follow.car = null;
+        follow.leaving = false;
+        follow.ready = false;
+      }
+      follow.low = false;
+      viewMode = mode;
+      if (mode === 'junction') {
+        // the junction in the middle of the map, seen from high up
+        cam.tx = junction.x;
+        cam.tz = junction.y;
+        cam.el = 1.18;
+        cam.zoom = 0.34;
+      } else if (mode === 'movie') {
+        movie.t = 0;
+        movie.az = cam.az;
+        cam.el = 0.26;
+        cam.tx = home.x;
+        cam.tz = home.y;
+      } else {
+        cam.el = 0.72;
+        cam.zoom = 1;
+        cam.tx = home.x;
+        cam.tz = home.y;
+      }
+      startAnim(1.4);
     }
 
     function followed() {
       return follow.leaving ? null : follow.car;
+    }
+
+    // take a picture of the map, with a frame and a line of text under it
+    function photo(caption) {
+      var w = canvas.width, h = canvas.height;
+      var pad = Math.round(Math.min(w, h) * 0.035);
+      var capH = Math.round(pad * 1.6);
+      var out = document.createElement('canvas');
+      out.width = w + pad * 2;
+      out.height = h + pad * 2 + capH;
+      var g = out.getContext('2d');
+      g.fillStyle = '#f3efe7';
+      g.fillRect(0, 0, out.width, out.height);
+      g.drawImage(canvas, pad, pad);
+      g.strokeStyle = 'rgba(0,0,0,0.15)';
+      g.lineWidth = Math.max(1, pad * 0.06);
+      g.strokeRect(pad, pad, w, h);
+      g.fillStyle = '#33302a';
+      g.textBaseline = 'middle';
+      g.font = '600 ' + Math.round(pad * 0.58) +
+        'px "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+      g.fillText(caption, pad, h + pad + capH * 0.55);
+      return out.toDataURL('image/png');
     }
 
     function resize() {
@@ -2209,7 +2338,9 @@ var Scene3D = (function () {
       zoomBy: zoomBy,
       resize: resize,
       setTime: setTime,
-      setWeather: setWeather
+      setWeather: setWeather,
+      setView: setView,
+      photo: photo
     };
   }
 

@@ -38,6 +38,12 @@
     reset: document.getElementById('btn-reset'),
     time: document.getElementById('btn-time'),
     weather: document.getElementById('btn-weather'),
+    view: document.getElementById('btn-view'),
+    shot: document.getElementById('btn-shot'),
+    shot2: document.getElementById('btn-shot2'),
+    postcard: document.getElementById('btn-postcard'),
+    exit: document.getElementById('btn-exit'),
+    postcardBar: document.getElementById('postcard-bar'),
     closed: document.getElementById('in-closed'),
     right: document.getElementById('in-right'),
     typeBox: document.getElementById('car-type'),
@@ -164,6 +170,11 @@
     var node = hit.node;
     if (node !== hoverNode) hoverNode = node;
     canvas.classList.toggle('hot', !!node || !!hit.car);
+    if (inPostcard) {
+      // no hovering in the postcard mode, the map is the picture
+      tooltip.hidden = true;
+      return;
+    }
     var canvasRect = canvas.getBoundingClientRect();
     var stageRect = stage.getBoundingClientRect();
     if (node) {
@@ -199,7 +210,15 @@
     if (wasHold) return;
     if (!click) {
       // dragging while a car is followed hands the view back to the map
-      if (scene3d.followed()) scene3d.unfollow();
+      if (scene3d.followed()) {
+        scene3d.unfollow();
+        if (VIEWS[viewIdx] === 'chase') showView('free');
+      }
+      return;
+    }
+    if (inPostcard) {
+      // a click on the map takes the picture
+      takePhoto();
       return;
     }
     var hit = scene3d.pickAt(ev.clientX, ev.clientY);
@@ -282,6 +301,88 @@
     var w = WEATHERS[weatherIdx];
     scene3d.setWeather(w);
     el.weather.textContent = '天气：' + WEATHER_LABEL[w];
+  });
+
+  /* ------------------------------------------------------ 视角与拍摄 */
+
+  var VIEWS = ['free', 'junction', 'chase', 'movie'];
+  var VIEW_LABEL = { free: '全景', junction: '路口俯视', chase: '贴地追尾', movie: '电影运镜' };
+  var viewIdx = 0;
+
+  function showView(v) {
+    viewIdx = VIEWS.indexOf(v);
+    if (viewIdx < 0) viewIdx = 0;
+    el.view.textContent = '视角：' + VIEW_LABEL[VIEWS[viewIdx]];
+  }
+
+  // a car that is on its way, to sit behind
+  function pickMovingCar() {
+    var list = [];
+    for (var i = 0; i < sim.cars.length; i++) {
+      if (sim.cars[i].v > 6) list.push(sim.cars[i]);
+    }
+    if (!list.length) list = sim.cars;
+    if (!list.length) return null;
+    return list[Math.floor(Math.random() * list.length)];
+  }
+
+  el.view.addEventListener('click', function () {
+    var v = VIEWS[(viewIdx + 1) % VIEWS.length];
+    if (v === 'chase') {
+      var car = pickMovingCar();
+      if (!car) {
+        scene3d.setView('free');
+        showView('free');
+        return;
+      }
+      scene3d.setView('chase', car);
+      showView('chase');
+      return;
+    }
+    scene3d.setView(v);
+    showView(v);
+  });
+
+  function two(n) { return (n < 10 ? '0' : '') + n; }
+
+  // take a picture of the map and save it
+  function takePhoto() {
+    var d = new Date();
+    var stamp = d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) +
+      ' ' + two(d.getHours()) + ':' + two(d.getMinutes());
+    var caption = '交通模拟器 · ' + stamp + ' · 在场车辆 ' + sim.cars.length;
+    var url = scene3d.photo(caption);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'traffic-' + stamp.replace(/[-: ]/g, '') + '.png';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    // iOS does not save the file from a link, it shows the picture instead
+    if (/iPad|iPhone|iPod/.test(navigator.userAgent)) window.open(url, '_blank');
+  }
+
+  el.shot.addEventListener('click', takePhoto);
+  el.shot2.addEventListener('click', takePhoto);
+
+  // the postcard mode: the panels go away and the map takes the whole screen
+  var inPostcard = false;
+
+  function setPostcard(on) {
+    inPostcard = on;
+    document.body.classList.toggle('postcard', on);
+    el.postcardBar.hidden = !on;
+    if (!on) showView('free');
+    setTimeout(function () { scene3d.resize(); }, 30);
+  }
+
+  el.postcard.addEventListener('click', function () { setPostcard(!inPostcard); });
+  el.exit.addEventListener('click', function () { setPostcard(false); });
+
+  window.addEventListener('keydown', function (ev) {
+    if (ev.target && /INPUT|SELECT|TEXTAREA/.test(ev.target.tagName)) return;
+    if (ev.key === 'p' || ev.key === 'P') takePhoto();
+    else if (ev.key === 'Escape' && inPostcard) setPostcard(false);
   });
 
   el.closed.addEventListener('change', function () { sim.setClosed(el.closed.checked); });

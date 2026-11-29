@@ -43,6 +43,13 @@
     </section>
 
     <section class="group">
+      <h2>视角与拍摄</h2>
+      <button id="btn-view" class="wide ghost">视角：全景</button>
+      <button id="btn-shot" class="wide ghost">拍一张明信片</button>
+      <button id="btn-postcard" class="wide ghost">明信片模式</button>
+    </section>
+
+    <section class="group">
       <h2>参数</h2>
       <label class="slider">
         <span>绿灯时长 <b id="val-green">12s</b></span>
@@ -86,10 +93,17 @@
         拖动 <b>左键</b> 旋转视角，<b>滚轮</b> 缩放，<b>右键拖动</b> 平移；<br />
         <b>左键点击</b> 路口的信号灯可手动切换相位；<b>右键点击</b> 切换为全红安全模式。<br />
         <b>左键点击</b> 汽车可跟随该车（视角在车尾），驶出地图后自动回到原视角。<br />
-        触屏：<b>单指拖动</b> 旋转，<b>双指捏合</b> 缩放，<b>长按信号灯</b> 切全红。
+        触屏：<b>单指拖动</b> 旋转，<b>双指捏合</b> 缩放，<b>长按信号灯</b> 切全红。<br />
+        <b>视角</b> 按钮切换全景 / 路口俯视 / 贴地追尾 / 电影运镜；<br />
+        <b>明信片模式</b> 收起面板，点画面或按 <b>P</b> 拍照存成图片。
       </p>
     </section>
   </aside>
+</div>
+
+<div class="postcard-bar" id="postcard-bar" hidden>
+  <button id="btn-shot2" class="bar-btn">拍照</button>
+  <button id="btn-exit" class="bar-btn ghost">退出明信片</button>
 </div>
 
 <script src="js/vendor/three.min.js"></script>
