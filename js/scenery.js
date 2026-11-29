@@ -245,11 +245,6 @@ var Scenery = (function () {
       g.translate(x, y, z);
       add(g, hex);
     }
-    function cone(r, h, x, y, z, hex, seg) {
-      var g = new THREE.ConeGeometry(r, h, seg || 12);
-      g.translate(x, y, z);
-      add(g, hex);
-    }
 
     var w = x1 - x0, d = y1 - y0;
     var mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
@@ -263,9 +258,8 @@ var Scenery = (function () {
        inside it.  The loop is a rounded square, so the middle of the
        fairground stays free for the plaza. */
     var TR = { rx: 86, rz: 45, n: 6 };
-    var N = 120;
 
-    // a point on the loop, and the way the track points there
+    // a point on the loop
     function trackPoint(a) {
       var c = Math.cos(a), s = Math.sin(a);
       var e = 2 / TR.n;
@@ -273,30 +267,66 @@ var Scenery = (function () {
       var z = my + TR.rz * (s < 0 ? -1 : 1) * Math.pow(Math.abs(s), e);
       return { x: x, z: z };
     }
-    function trackAngle(a) {
-      var p0 = trackPoint(a - 0.02), p1 = trackPoint(a + 0.02);
-      return Math.atan2(p1.z - p0.z, p1.x - p0.x);
+
+    /* The curve is walked once and measured.  The straight sides of the
+       loop and its corners take a very different amount of the parameter,
+       so if the sleepers were laid out by the parameter they would be
+       pulled apart on one side and piled up on the other, and the train
+       would rush along the straights and crawl round the corners.
+       Measured by the length of the track, both come out even. */
+    var SAMPLES = 720;
+    var loop = [];
+    var loopLen = [];
+    var total = 0;
+    for (var si = 0; si <= SAMPLES; si++) {
+      var sa = (si % SAMPLES) / SAMPLES * Math.PI * 2;
+      var sp = trackPoint(sa);
+      if (si > 0) {
+        var pv = loop[si - 1];
+        total += Math.hypot(sp.x - pv.x, sp.z - pv.z);
+      }
+      loop.push(sp);
+      loopLen.push(total);
+    }
+
+    // a place a given distance along the loop, and the way it points there
+    function along(d) {
+      var u = d % total;
+      if (u < 0) u += total;
+      var lo = 0, hi = SAMPLES;
+      while (hi - lo > 1) {
+        var mid = (lo + hi) >> 1;
+        if (loopLen[mid] <= u) lo = mid; else hi = mid;
+      }
+      var seg = loopLen[hi] - loopLen[lo];
+      var f = seg > 0 ? (u - loopLen[lo]) / seg : 0;
+      var pa = loop[lo], pb = loop[hi];
+      return {
+        x: pa.x + (pb.x - pa.x) * f,
+        z: pa.z + (pb.z - pa.z) * f,
+        ang: Math.atan2(pb.z - pa.z, pb.x - pa.x)
+      };
     }
 
     // the floor of the plaza, inside the loop
     box(mx, G + 0.02, my, 150, 0.04, 76, FUN.plaza);
 
-    for (var i = 0; i < N; i++) {
-      var a = i / N * Math.PI * 2;
-      var pt = trackPoint(a);
-      var ang = trackAngle(a);
-      var sl = new THREE.BoxGeometry(4.6, 0.35, 6.4);
-      sl.rotateY(-ang);
+    // the sleepers, an even step apart all the way round
+    var NS = Math.max(40, Math.round(total / 4.5));
+    for (var i = 0; i < NS; i++) {
+      var pt = along(i * total / NS);
+      var sl = new THREE.BoxGeometry(4.8, 0.35, 6.4);
+      sl.rotateY(-pt.ang);
       sl.translate(pt.x, G + 0.2, pt.z);
       add(sl, FUN.sleeper);
       for (var s = -1; s <= 1; s += 2) {
-        var rl = new THREE.BoxGeometry(4.6, 0.4, 0.45);
-        rl.rotateY(-ang);
+        var rl = new THREE.BoxGeometry(4.8, 0.4, 0.45);
+        rl.rotateY(-pt.ang);
         // the rails sit across the track, not along it
         rl.translate(
-          pt.x - Math.sin(ang) * s * 2.1,
+          pt.x - Math.sin(pt.ang) * s * 2.1,
           G + 0.5,
-          pt.z + Math.cos(ang) * s * 2.1
+          pt.z + Math.cos(pt.ang) * s * 2.1
         );
         add(rl, FUN.rail);
       }
@@ -308,13 +338,14 @@ var Scenery = (function () {
     var train = trainRide(mx, my);
 
     // the things of the plaza itself
-    var clock = clockTower(mx + 16, my - 33);
+    var clock = clockTower(mx + 16, my - 37);
     var cart = balloonCart(mx + 66, my + 22);
     archGate(mx - 10, my - 33);
     inflatable(mx - 52, my + 26);
     gameStall(mx + 42, my + 28);
-    plazaBench(mx - 76, my - 6, Math.PI / 2);
-    plazaBench(mx + 30, my - 33, 0);
+    coffeeTable(mx - 70, my + 28);
+    plazaBench(mx - 72, my - 6, Math.PI / 2);
+    plazaBench(mx + 40, my - 36, 0);
     plazaBench(mx - 30, my - 32, 0);
     plazaBench(mx - 24, my + 36, 0);
 
@@ -336,7 +367,7 @@ var Scenery = (function () {
       var g = new THREE.Group();
       g.position.set(cx, G, cz);
 
-      var plat = new THREE.Mesh(new THREE.CylinderGeometry(19, 19.6, 1.2, 28), mat(FUN.cream));
+      var plat = new THREE.Mesh(new THREE.CylinderGeometry(19, 19.6, 1.2, 28), mat(FUN.wood));
       plat.position.y = 0.6;
       plat.castShadow = true; plat.receiveShadow = true;
       g.add(plat);
@@ -351,7 +382,7 @@ var Scenery = (function () {
       for (var s = 0; s < 12; s++) {
         var wedge = new THREE.Mesh(
           new THREE.ConeGeometry(16.5, 6, 3, 1, true, s / 12 * Math.PI * 2, Math.PI / 6),
-          mat(s % 2 ? FUN.red : FUN.cream)
+          mat(s % 2 ? FUN.blue : FUN.cream)
         );
         wedge.position.y = 14;
         wedge.castShadow = true;
@@ -451,6 +482,41 @@ var Scenery = (function () {
         root.add(brace);
       }
 
+      // the platform it stands on
+      var base = new THREE.Mesh(new THREE.CylinderGeometry(25, 25, 1.2, 24), mat(FUN.cream));
+      base.position.y = 0.6;
+      base.receiveShadow = true;
+      root.add(base);
+      var brim = new THREE.Mesh(new THREE.TorusGeometry(25, 0.7, 6, 26), mat(FUN.red));
+      brim.rotation.x = Math.PI / 2;
+      brim.position.y = 1.1;
+      root.add(brim);
+
+      // the crown of coloured boards over the top of the wheel
+      var AX0 = AX + R + 3;
+      for (var gi = 0; gi < 7; gi++) {
+        var ga = (35 + gi * 18.3) * Math.PI / 180;
+        var L = R * 0.45;
+        var spoke = new THREE.Mesh(
+          new THREE.BoxGeometry(0.9, L, 3.4), mat(FAIR_COLORS[gi % 6]));
+        // the board lies in the plane of the wheel and fans out from the top
+        spoke.rotation.x = Math.PI / 2 - ga;
+        spoke.position.set(
+          0,
+          AX0 + Math.sin(ga) * L * 0.5,
+          Math.cos(ga) * L * 0.5
+        );
+        spoke.castShadow = true;
+        root.add(spoke);
+        var bulb = new THREE.Mesh(new THREE.SphereGeometry(1.1, 8, 6), mat(FUN.yellow));
+        bulb.position.set(
+          0,
+          AX0 + Math.sin(ga) * L,
+          Math.cos(ga) * L
+        );
+        root.add(bulb);
+      }
+
       var pivot = new THREE.Group();
       pivot.position.y = AX;
       root.add(pivot);
@@ -548,32 +614,35 @@ var Scenery = (function () {
 
     /* ------------------------------------------------ the things of the plaza */
 
-    // the gate of the plaza: an arch with a banner over it
+    // the gate of the plaza: two towers with red roofs and an arch between
     function archGate(cx, cz) {
-      // the two pillars it stands on
       for (var s = -1; s <= 1; s += 2) {
-        box(3.4, 13, 3.4, cx + s * 10, G + 6.5, cz, FUN.cream);
-        box(4.6, 1.2, 4.6, cx + s * 10, G + 0.6, cz, FUN.plaza);
-        box(4.6, 1.2, 4.6, cx + s * 10, G + 12.6, cz, FUN.purple);
+        var tx = cx + s * 10;
+        // the tower
+        box(5.4, 18, 5.4, tx, G + 9, cz, 0xd9d2c0);
+        // the blue bands round it
+        box(5.9, 1.4, 5.9, tx, G + 5, cz, FUN.blue);
+        box(5.9, 1.4, 5.9, tx, G + 13.4, cz, FUN.blue);
+        // the red roof and the ball on top of it
+        var roof = new THREE.ConeGeometry(4.7, 7, 8);
+        roof.translate(tx, G + 21.5, cz);
+        add(roof, FUN.red);
+        ball(1.1, tx, G + 25.6, cz, FUN.gold);
+        // a little flag
+        cyl(0.2, 0.2, 4, tx, G + 27.6, cz, FUN.steel, 6);
+        box(2.6, 1.6, 0.3, tx + 1.4, G + 28.8, cz,
+          s > 0 ? FUN.yellow : FUN.green);
       }
-      // the arch itself
-      var arch = new THREE.TorusGeometry(10, 1.1, 8, 26, Math.PI);
-      arch.translate(cx, G + 13, cz);
-      add(arch, FUN.purple);
-      // the banner that hangs under it
-      box(9, 3.4, 0.5, cx, G + 19.4, cz, FUN.blue);
-      box(9.4, 0.5, 0.7, cx, G + 21.4, cz, FUN.gold);
-      // a little roof on the top of the arch
-      var top = new THREE.ConeGeometry(3.2, 3.6, 4);
-      top.rotateY(Math.PI / 4);
-      top.translate(cx, G + 24.2, cz);
-      add(top, FUN.red);
-      // a flag on each pillar
-      for (s = -1; s <= 1; s += 2) {
-        cyl(0.22, 0.22, 5, cx + s * 10, G + 15.4, cz, FUN.steel, 6);
-        box(2.8, 1.8, 0.3, cx + s * 10 + s * 1.6, G + 17, cz,
-          s > 0 ? FUN.yellow : FUN.pink);
-      }
+      // the arch between the two towers
+      var arch = new THREE.TorusGeometry(10, 1.5, 8, 22, Math.PI);
+      arch.translate(cx, G + 9.5, cz);
+      add(arch, 0xd9d2c0);
+      var edge = new THREE.TorusGeometry(10, 0.45, 6, 22, Math.PI);
+      edge.translate(cx, G + 9.5, cz);
+      add(edge, FUN.blue);
+      // the sign that hangs under the arch
+      box(7, 2.4, 0.5, cx, G + 16.2, cz, FUN.red);
+      box(7.4, 0.5, 0.7, cx, G + 17.7, cz, FUN.gold);
     }
 
     // a tall clock, the hands of it turn
@@ -586,11 +655,19 @@ var Scenery = (function () {
       body.castShadow = true;
       g.add(body);
 
-      var foot = new THREE.Mesh(new THREE.BoxGeometry(9, 1.4, 9), mat(FUN.plaza));
+      var foot = new THREE.Mesh(new THREE.BoxGeometry(9, 1.4, 9), mat(FUN.blue));
       foot.position.y = 0.7;
       g.add(foot);
 
-      var roof = new THREE.Mesh(new THREE.ConeGeometry(6.4, 7, 4), mat(FUN.purple));
+      // the little door and the window under the face
+      var door = new THREE.Mesh(new THREE.BoxGeometry(2.2, 4.4, 0.4), mat(FUN.blue));
+      door.position.set(0, 2.2, 3.6);
+      g.add(door);
+      var win = new THREE.Mesh(new THREE.BoxGeometry(2.4, 3.2, 0.4), mat(FUN.blue));
+      win.position.set(0, 9.5, 3.6);
+      g.add(win);
+
+      var roof = new THREE.Mesh(new THREE.ConeGeometry(6.4, 7, 4), mat(FUN.red));
       roof.position.y = 25.5;
       roof.rotation.y = Math.PI / 4;
       roof.castShadow = true;
@@ -643,48 +720,65 @@ var Scenery = (function () {
       };
     }
 
-    // a cart of balloons, they bob about
+    // a cart of balloons under a little striped awning
     function balloonCart(cx, cz) {
       var g = new THREE.Group();
       g.position.set(cx, G, cz);
 
-      var body = new THREE.Mesh(new THREE.BoxGeometry(9, 5, 6), mat(FUN.red));
-      body.position.y = 3.4;
+      // the cart itself
+      var body = new THREE.Mesh(new THREE.BoxGeometry(8, 4.4, 6), mat(FUN.wood));
+      body.position.y = 3.2;
       body.castShadow = true;
       g.add(body);
-      var stripe = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.9, 6.4), mat(FUN.yellow));
-      stripe.position.y = 3.4;
+      var stripe = new THREE.Mesh(new THREE.BoxGeometry(8.3, 0.8, 6.3), mat(FUN.red));
+      stripe.position.y = 3.2;
       g.add(stripe);
-      var rim = new THREE.Mesh(new THREE.BoxGeometry(9.4, 1, 6.4), mat(FUN.cream));
-      rim.position.y = 5.6;
+      var rim = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.9, 6.4), mat(FUN.cream));
+      rim.position.y = 5.1;
       g.add(rim);
 
-      // the wheels and the handle it is pushed by
+      // the four posts and the awning over them
       for (var s = -1; s <= 1; s += 2) {
-        var wheel = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 0.6, 12), mat(FUN.dark));
+        for (var t = -1; t <= 1; t += 2) {
+          var post = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 5, 8), mat(FUN.steel));
+          post.position.set(s * 3.6, 7.2, t * 2.6);
+          g.add(post);
+        }
+      }
+      for (var i = 0; i < 4; i++) {
+        var aw = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.4, 8), mat(i % 2 ? FUN.red : FUN.cream));
+        aw.rotation.x = -0.14;
+        aw.position.set(-3.3 + i * 2.2, 9.9, 0);
+        aw.castShadow = true;
+        g.add(aw);
+      }
+
+      // the wheels and the handle it is pushed by
+      for (s = -1; s <= 1; s += 2) {
+        var wheel = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 0.6, 12), mat(FUN.dark));
         wheel.rotation.z = Math.PI / 2;
-        wheel.position.set(s * 2.6, 1.5, 2.4);
+        wheel.position.set(s * 2.6, 1.4, 2.4);
         g.add(wheel);
       }
-      var handle = new THREE.Mesh(new THREE.BoxGeometry(0.5, 6, 0.5), mat(FUN.wood));
-      handle.position.set(-4.6, 4.4, 0);
-      handle.rotation.z = 0.32;
+      var handle = new THREE.Mesh(new THREE.BoxGeometry(0.5, 5.6, 0.5), mat(FUN.wood));
+      handle.position.set(-4.4, 4, 0);
+      handle.rotation.z = 0.3;
       g.add(handle);
 
       // the balloons, on their strings, floating over the cart
       var balloons = [];
-      for (var i = 0; i < 8; i++) {
-        var a = i / 8 * Math.PI * 2;
-        var h = 9.5 + (i % 3) * 1.5;
-        var b = new THREE.Mesh(new THREE.SphereGeometry(1.7, 12, 10), mat(FAIR_COLORS[i % 6]));
+      for (i = 0; i < 9; i++) {
+        var a = i / 9 * Math.PI * 2;
+        var h = 13 + (i % 3) * 1.6;
+        var b = new THREE.Mesh(new THREE.SphereGeometry(1.8, 12, 10), mat(FAIR_COLORS[i % 6]));
         b.scale.set(1, 1.25, 1);
-        b.position.set(Math.cos(a) * 2.6, h, Math.sin(a) * 2.2);
+        b.position.set(Math.cos(a) * 2.8, h, Math.sin(a) * 2.4);
         b.castShadow = true;
-        var string = new THREE.Mesh(new THREE.BoxGeometry(0.12, 4.4, 0.12), mat(FUN.dark));
-        string.position.set(0, -2.9, 0);
+        var string = new THREE.Mesh(new THREE.BoxGeometry(0.12, 4.2, 0.12), mat(FUN.dark));
+        string.position.set(0, -2.7, 0);
         b.add(string);
         g.add(b);
-        balloons.push({ mesh: b, phase: i / 8 * Math.PI * 2, h: h });
+        balloons.push({ mesh: b, phase: i / 9 * Math.PI * 2, h: h });
       }
 
       meshes.push(g);
@@ -699,35 +793,96 @@ var Scenery = (function () {
       };
     }
 
-    // a big inflatable castle with a slide down the side of it
+    // a table with a cup of coffee on it
+    function coffeeTable(cx, cz) {
+      // the table
+      var top = new THREE.CylinderGeometry(7, 7, 1.2, 24);
+      top.translate(cx, G + 6.4, cz);
+      add(top, 0xf0c53c);
+      var rim = new THREE.CylinderGeometry(7.4, 7.4, 0.5, 24);
+      rim.translate(cx, G + 5.9, cz);
+      add(rim, FUN.red);
+      var stem = new THREE.CylinderGeometry(1.6, 2.6, 5.4, 12);
+      stem.translate(cx, G + 2.7, cz);
+      add(stem, FUN.wood);
+      var foot = new THREE.CylinderGeometry(4.4, 4.4, 0.7, 16);
+      foot.translate(cx, G + 0.35, cz);
+      add(foot, FUN.wood);
+      // the cup
+      var cup = new THREE.CylinderGeometry(3, 2.2, 5, 18);
+      cup.translate(cx, G + 9.5, cz);
+      add(cup, 0xf6f1e2);
+      var lip = new THREE.TorusGeometry(3, 0.35, 6, 18);
+      lip.rotateX(Math.PI / 2);
+      lip.translate(cx, G + 12, cz);
+      add(lip, FUN.green);
+      var handle = new THREE.TorusGeometry(1.5, 0.35, 6, 14);
+      handle.rotateY(Math.PI / 2);
+      handle.translate(cx + 3, G + 9.6, cz);
+      add(handle, 0xf6f1e2);
+      var coffee = new THREE.CylinderGeometry(2.7, 2.7, 0.4, 18);
+      coffee.translate(cx, G + 11.6, cz);
+      add(coffee, 0x6b4326);
+      // a little cake on the side
+      var plate = new THREE.CylinderGeometry(2, 2, 0.4, 14);
+      plate.translate(cx + 4.6, G + 7.1, cz + 1.6);
+      add(plate, FUN.cream);
+      var cake = new THREE.CylinderGeometry(1.3, 1.3, 1.4, 12);
+      cake.translate(cx + 4.6, G + 8, cz + 1.6);
+      add(cake, FUN.pink);
+    }
+
+    // a big inflatable ball with a face on it
     function inflatable(cx, cz) {
-      // the walls of it
-      box(24, 6, 14, cx, G + 3, cz, FUN.pink);
-      // the round top
-      var top = new THREE.SphereGeometry(10, 16, 10);
-      top.scale(1.2, 0.66, 0.7);
-      top.translate(cx, G + 5.2, cz);
-      add(top, FUN.purple);
-      // the tubes along the edges
-      for (var s = -1; s <= 1; s += 2) {
-        var tube = new THREE.CylinderGeometry(1.5, 1.5, 24, 12);
-        tube.rotateZ(Math.PI / 2);
-        tube.translate(cx, G + 6.2, cz + s * 6.6);
-        add(tube, FUN.red);
+      // the ball
+      var shell = new THREE.SphereGeometry(6.4, 20, 14);
+      shell.scale(1, 0.9, 1);
+      shell.translate(cx, G + 6.2, cz);
+      add(shell, 0x594aa0);
+
+      // the green patches on it
+      var spots = [[0.8, 0.4], [2.3, 0.1], [3.5, 1.1], [4.9, 0.5], [1.5, 2.3], [5.4, 2.0]];
+      for (var i = 0; i < spots.length; i++) {
+        var a = spots[i][0], e = spots[i][1];
+        var px = cx + Math.cos(a) * Math.cos(e) * 6.1;
+        var py = G + 6.2 + Math.sin(e) * 5.5;
+        var pz = cz + Math.sin(a) * Math.cos(e) * 6.1;
+        var spot = new THREE.SphereGeometry(1.7, 12, 10);
+        spot.translate(px, py, pz);
+        add(spot, 0x3fa58c);
       }
-      // the slide down the front of it
-      var slide = new THREE.BoxGeometry(9, 1.2, 13);
-      slide.rotateX(0.42);
-      slide.translate(cx, G + 3.6, cz + 11.6);
-      add(slide, FUN.yellow);
-      // the ladder up the back
-      var ladder = new THREE.BoxGeometry(7, 1, 6);
-      ladder.rotateX(-0.6);
-      ladder.translate(cx, G + 3, cz - 9);
-      add(ladder, FUN.green);
-      // a flag on the top
-      cyl(0.25, 0.25, 6, cx, G + 11.5, cz, FUN.steel, 6);
-      box(3, 2, 0.3, cx + 1.6, G + 13.2, cz, FUN.blue);
+
+      // the face on the front of it
+      var face = new THREE.SphereGeometry(3.4, 16, 12);
+      face.scale(1, 0.85, 0.45);
+      face.translate(cx, G + 6.6, cz + 5.1);
+      add(face, 0xf3c53f);
+      for (var s = -1; s <= 1; s += 2) {
+        var eye = new THREE.SphereGeometry(1.1, 12, 10);
+        eye.scale(1, 1.15, 0.6);
+        eye.translate(cx + s * 1.5, G + 7.9, cz + 6.1);
+        add(eye, 0xfdfdf5);
+        var pupil = new THREE.SphereGeometry(0.55, 10, 8);
+        pupil.translate(cx + s * 1.5, G + 7.8, cz + 6.7);
+        add(pupil, 0x2a2438);
+      }
+      var mouth = new THREE.SphereGeometry(1.5, 14, 10);
+      mouth.scale(1.5, 0.7, 0.5);
+      mouth.translate(cx, G + 5.1, cz + 6.0);
+      add(mouth, 0x8c3040);
+      var tongue = new THREE.SphereGeometry(0.8, 10, 8);
+      tongue.scale(1.2, 0.6, 0.4);
+      tongue.translate(cx, G + 4.8, cz + 6.3);
+      add(tongue, 0xe8757f);
+
+      // the little feet it stands on
+      for (i = 0; i < 4; i++) {
+        var fa = i / 4 * Math.PI * 2 + 0.6;
+        var foot = new THREE.SphereGeometry(1.6, 12, 10);
+        foot.scale(1.2, 0.55, 1);
+        foot.translate(cx + Math.cos(fa) * 3.4, G + 0.5, cz + Math.sin(fa) * 2.8);
+        add(foot, 0x3fa58c);
+      }
     }
 
     // a stall with a striped awning and prizes on the counter
@@ -759,9 +914,17 @@ var Scenery = (function () {
       }
       // a sign over the front
       box(9, 2.2, 0.4, cx, G + 6.6, cz - 3.6, FUN.blue);
+      // the board that stands over the awning
+      box(16, 8, 0.7, cx, G + 14.5, cz + 3.4, FUN.cream);
+      for (i = 0; i < 4; i++) {
+        box(2.6, 4.4, 0.4, cx - 5.4 + i * 3.6, G + 14.5, cz + 2.9, FAIR_COLORS[i]);
+      }
+      box(16.8, 0.8, 1.1, cx, G + 18.9, cz + 3.4, FUN.red);
+      cyl(0.35, 0.35, 10, cx - 8, G + 5, cz + 3.4, FUN.steel, 6);
+      cyl(0.35, 0.35, 10, cx + 8, G + 5, cz + 3.4, FUN.steel, 6);
     }
 
-    // a bench of the plaza
+    // a bench of the plaza: a blue frame, a red seat and a gold panel
     function plazaBench(cx, cz, ang) {
       var c = Math.cos(ang), sn = Math.sin(ang);
       function b(w, h, d, lx, ly, lz, hex) {
@@ -770,11 +933,13 @@ var Scenery = (function () {
         g.translate(cx + lx * c + lz * sn, ly, cz - lx * sn + lz * c);
         add(g, hex);
       }
-      b(7.6, 0.6, 2.8, 0, G + 2.2, 0, FUN.wood);
-      b(7.6, 2.6, 0.5, 0, G + 3.6, -1.2, FUN.wood);
+      b(7.6, 0.7, 2.8, 0, G + 2.2, 0, 0xe0554a);
+      b(7.6, 0.5, 0.6, 0, G + 2.7, 1.2, 0xd24a42);
+      b(7.6, 3.2, 0.6, 0, G + 4, -1.2, 0x2f6fa8);
+      b(5.4, 2.2, 0.3, 0, G + 4, -0.9, 0xe8c06a);
       for (var s = -1; s <= 1; s += 2) {
-        b(0.6, 2, 2.6, s * 3, G + 1, 0, FUN.steel);
-        b(0.6, 3.4, 0.5, s * 3, G + 3.4, -1.2, FUN.steel);
+        b(0.7, 2, 2.6, s * 3, G + 1, 0, 0x2f6fa8);
+        b(0.7, 4, 0.7, s * 3, G + 3.6, -1.2, 0x2f6fa8);
       }
     }
 
@@ -795,10 +960,10 @@ var Scenery = (function () {
       return {
         update: function (t) {
           for (var i = 0; i < units.length; i++) {
-            var a = t * 0.22 - i * 0.14;
-            var pt = trackPoint(a);
-            units[i].position.set(pt.x, G + 0.7, pt.z);
-            units[i].rotation.y = -trackAngle(a);
+            // the same speed the whole way round
+            var p = along(t * 16 - i * 11.5);
+            units[i].position.set(p.x, G + 0.7, p.z);
+            units[i].rotation.y = -p.ang;
           }
         }
       };
@@ -812,17 +977,17 @@ var Scenery = (function () {
         g.translate(x, y, z);
         p.push({ geo: g, color: api.rgb(hex) });
       }
-      b(11, 3.2, 4.4, 0, 2.6, 0, FUN.red);
-      b(4.6, 3.6, 4.2, -2.6, 4.6, 0, FUN.red);
+      b(11, 3.2, 4.4, 0, 2.6, 0, FUN.blue);
+      b(4.6, 3.6, 4.2, -2.6, 4.6, 0, FUN.blue);
       b(4.2, 1.6, 4.3, -2.6, 5.6, 0, FUN.cream);
       b(2, 2.6, 2, 3.4, 5, 0, FUN.dark);
-      b(4.4, 1.4, 4.4, 1.2, 4.4, 0, FUN.yellow);
+      b(4.4, 1.4, 4.4, 1.2, 4.4, 0, FUN.green);
       for (var s = -1; s <= 1; s += 2) {
         for (var t = -1; t <= 1; t += 2) {
           var wheel = new THREE.CylinderGeometry(1.5, 1.5, 0.8, 12);
           wheel.rotateX(Math.PI / 2);
           wheel.translate(t * 3.4, 1.5, s * 2.2);
-          p.push({ geo: wheel, color: api.rgb(FUN.dark) });
+          p.push({ geo: wheel, color: api.rgb(FUN.red) });
         }
       }
       return api.merge(p);
