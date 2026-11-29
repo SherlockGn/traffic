@@ -2,6 +2,7 @@
 
 var STOP_BACK = 32;     // how far before the node a car waits
 var CHOOSE_AHEAD = 46;  // how far before the junction the route is picked
+var MERGE_LEN = 18;     // how far a car moves on while it merges into a lane
 // the cars that drive around on their own; the rest of the catalogue can
 // only be put on the map by hand
 var CAR_TYPES = ['sedan', 'sedan', 'sedan', 'suv', 'truck', 'sport', 'van'];
@@ -301,11 +302,20 @@ Vehicle.prototype.chooseNext = function (sim) {
     // and it moves over into the lane that turn belongs to.
     var loose = net.routeChain(node, this.lane.dir, this.dest, room, sim.closed, null);
     if (loose.length) {
-      // the car merges into the lane that turn belongs to, and the route is
-      // worked out again once it is there
-      this.chain = null;
-      this.next = null;
-      this.fitLane(sim, loose[0].turn);
+      // The car takes the turn from the lane it is in, but it has to be in
+      // the lane that the turn belongs to: the left lane turns left, the
+      // right lane turns right.  So it merges over into that lane first.
+      var group2 = net.nodes[this.lane.from].outLanes[this.lane.dir];
+      var want2 = net.laneForTurn(group2, loose[0].turn);
+      if (want2 && want2 !== this.lane) {
+        this.chain = null;
+        this.next = null;
+        this.fitLane(sim, loose[0].turn);
+        return;
+      }
+      // it is already in the lane the turn belongs to
+      this.chain = loose;
+      this.makeCurve(loose[0], node);
       return;
     }
   }
@@ -529,7 +539,10 @@ Vehicle.prototype.update = function (dt, sim) {
         this.curve = null;
         this.phase = 'lane';
         this.s = this.curveOut;
-        this.committed = false;
+        // a car that is already over the stop line keeps the right to go:
+        // it cannot be dragged back to the line any more
+        var mS = this.lane.len - stopGap(sim, this.lane) - this.len / 2;
+        this.committed = this.s > mS;
         this.fresh = false;
         return;
       }
@@ -660,12 +673,20 @@ Vehicle.prototype.fitLane = function (sim, turn) {
     x: this.lane.p0.x + vx * was,
     y: this.lane.p0.y + vy * was
   };
-  var len = 18;
+  var len = MERGE_LEN;
+  // The merge may not carry the car past the stop line of the junction it
+  // is approaching: a car that is over the line cannot be stopped any more,
+  // and the simulator would have to pull it back to the line, which looks
+  // like the car is dragged backwards.
+  var stopS = want.len - stopGap(sim, want) - this.len / 2;
+  if (was + len > stopS) len = Math.max(0, stopS - was);
   var end = {
     x: want.p0.x + want.vx * (was + len),
     y: want.p0.y + want.vy * (was + len)
   };
-  var h = len * 0.5;
+  // the curve keeps a little room ahead of it, so that its direction at the
+  // start and at the end is clear even when the merge is a short one
+  var h = Math.max(2, len * 0.5);
   var merge = buildCurve(
     start,
     { x: start.x + vx * h, y: start.y + vy * h },
@@ -972,7 +993,10 @@ Simulation.prototype.populate = function (count) {
       lane = net.lanes[pick(ids)];
       // on the wide roads the car starts in the middle lane
       if (lane.groupLanes && lane.groupLanes.length > 1) lane = lane.groupLanes[1];
-      s = 16 + Math.random() * (lane.len - 50);
+      // The car starts before the stop line of the junction it is heading
+      // for: a car that starts over the line would be pulled back to it.
+      var line = lane.len - stopGap(this, lane) - 14;
+      s = 16 + Math.random() * Math.max(1, line - 16);
       var clear = true;
       for (var k = 0; k < lane.cars.length; k++) {
         if (Math.abs(lane.cars[k].s - s) < 36) { clear = false; break; }
@@ -986,15 +1010,17 @@ Simulation.prototype.populate = function (count) {
   }
 };
 
-// A free stretch of lane with room in front of and behind it.
-function freeSpot(lane, carLen) {
+// A free stretch of lane with room in front of and behind it.  The stretch
+// has to end before the stop line of the junction the lane leads to.
+function freeSpot(lane, carLen, limit) {
   var cars = lane.cars.slice().sort(function (a, b) { return a.s - b.s; });
   var s = 24;
   for (var i = 0; i < cars.length; i++) {
     if (cars[i].s - s > carLen + 14) return s;
     if (cars[i].s > s) s = cars[i].s + carLen + 14;
   }
-  return s < lane.len - 24 ? s : -1;
+  var max = Math.min(lane.len - 24, limit);
+  return s < max ? s : -1;
 }
 
 // Put a car of the player's own choosing onto the map.  It is placed on the
@@ -1016,7 +1042,9 @@ Simulation.prototype.addCar = function (type, color) {
   lanes.sort(function (a, b) { return a.d - b.d; });
 
   for (i = 0; i < lanes.length; i++) {
-    var s = freeSpot(lanes[i].lane, carLen);
+    // the car has to start before the stop line of the junction ahead
+    var line = lanes[i].lane.len - stopGap(this, lanes[i].lane) - 14;
+    var s = freeSpot(lanes[i].lane, carLen, line);
     if (s < 0) continue;
     var lane2 = lanes[i].lane;
     if (lane2.groupLanes && lane2.groupLanes.length > 1) lane2 = lane2.groupLanes[1];
