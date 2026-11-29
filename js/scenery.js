@@ -343,7 +343,6 @@ var Scenery = (function () {
     archGate(mx - 10, my - 33);
     inflatable(mx - 52, my + 26);
     gameStall(mx + 42, my + 28);
-    coffeeTable(mx - 70, my + 28);
     plazaBench(mx - 72, my - 6, Math.PI / 2);
     plazaBench(mx + 40, my - 36, 0);
     plazaBench(mx - 30, my - 32, 0);
@@ -791,45 +790,6 @@ var Scenery = (function () {
           }
         }
       };
-    }
-
-    // a table with a cup of coffee on it
-    function coffeeTable(cx, cz) {
-      // the table
-      var top = new THREE.CylinderGeometry(7, 7, 1.2, 24);
-      top.translate(cx, G + 6.4, cz);
-      add(top, 0xf0c53c);
-      var rim = new THREE.CylinderGeometry(7.4, 7.4, 0.5, 24);
-      rim.translate(cx, G + 5.9, cz);
-      add(rim, FUN.red);
-      var stem = new THREE.CylinderGeometry(1.6, 2.6, 5.4, 12);
-      stem.translate(cx, G + 2.7, cz);
-      add(stem, FUN.wood);
-      var foot = new THREE.CylinderGeometry(4.4, 4.4, 0.7, 16);
-      foot.translate(cx, G + 0.35, cz);
-      add(foot, FUN.wood);
-      // the cup
-      var cup = new THREE.CylinderGeometry(3, 2.2, 5, 18);
-      cup.translate(cx, G + 9.5, cz);
-      add(cup, 0xf6f1e2);
-      var lip = new THREE.TorusGeometry(3, 0.35, 6, 18);
-      lip.rotateX(Math.PI / 2);
-      lip.translate(cx, G + 12, cz);
-      add(lip, FUN.green);
-      var handle = new THREE.TorusGeometry(1.5, 0.35, 6, 14);
-      handle.rotateY(Math.PI / 2);
-      handle.translate(cx + 3, G + 9.6, cz);
-      add(handle, 0xf6f1e2);
-      var coffee = new THREE.CylinderGeometry(2.7, 2.7, 0.4, 18);
-      coffee.translate(cx, G + 11.6, cz);
-      add(coffee, 0x6b4326);
-      // a little cake on the side
-      var plate = new THREE.CylinderGeometry(2, 2, 0.4, 14);
-      plate.translate(cx + 4.6, G + 7.1, cz + 1.6);
-      add(plate, FUN.cream);
-      var cake = new THREE.CylinderGeometry(1.3, 1.3, 1.4, 12);
-      cake.translate(cx + 4.6, G + 8, cz + 1.6);
-      add(cake, FUN.pink);
     }
 
     // a big inflatable ball with a face on it
