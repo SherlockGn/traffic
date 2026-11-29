@@ -809,26 +809,44 @@ var Scenery = (function () {
       head.translate(cx, G + 6.4, cz);
       add(head, CREAM);
 
-      // the two ears
+      // the two ears.  They are cones flattened from the sides, so that
+      // they read as a pair of triangles from the front
       for (var s = -1; s <= 1; s += 2) {
-        var ear = new THREE.ConeGeometry(2.5, 4.6, 3);
-        ear.rotateY(Math.PI / 2);
-        ear.rotateZ(s * 0.34);
-        ear.translate(cx + s * 3.1, G + 10.6, cz - 0.3);
+        var ear = new THREE.ConeGeometry(2.4, 4.4, 16);
+        ear.scale(1, 1, 0.34);
+        ear.rotateZ(-s * 0.25);
+        ear.translate(cx + s * 3.2, G + 10, cz - 0.1);
         add(ear, FUR);
-        var inner = new THREE.ConeGeometry(1.5, 3, 3);
-        inner.rotateY(Math.PI / 2);
-        inner.rotateZ(s * 0.34);
-        inner.translate(cx + s * 3.1, G + 10.5, cz + 0.9);
+        var inner = new THREE.ConeGeometry(1.25, 2.6, 12);
+        inner.scale(1, 1, 0.3);
+        inner.rotateZ(-s * 0.25);
+        inner.translate(cx + s * 3.2, G + 10.4, cz + 0.55);
         add(inner, 0xe89ba0);
       }
 
-      // the stripes on the forehead
+      // the stripes on the head, they lie flat on the skin
       for (var k = 0; k < 3; k++) {
-        var st = new THREE.BoxGeometry(0.9, 2.4, 0.8);
-        st.rotateX(-0.5);
-        st.translate(cx - 1.7 + k * 1.7, G + 10 + (k === 1 ? 0.3 : 0), cz + (k === 1 ? 3.6 : 3.3));
-        add(st, FUR);
+        headPatch(0.5, 1.5, 0.3, 0.62, (k - 1) * 0.3, FUR);
+      }
+      for (k = 0; k < 2; k++) {
+        headPatch(0.45, 1.2, 0.28, 0.78, (k ? 1.05 : -1.05), FUR);
+      }
+
+      // a patch of fur lying on the skin of the head
+      function headPatch(w, h, d, phi, psi, hex) {
+        var sp = Math.sin(phi), cp = Math.cos(phi);
+        var ss = Math.sin(psi), cs = Math.cos(psi);
+        var n = new THREE.Vector3(sp * ss, cp, sp * cs);
+        var t = new THREE.Vector3(cp * ss, -sp, cp * cs);
+        var u = new THREE.Vector3().crossVectors(t, n).normalize();
+        var m = new THREE.Matrix4().makeBasis(u, t, n);
+        var g = new THREE.SphereGeometry(1, 12, 10);
+        g.scale(w, h, d);
+        g.applyMatrix4(m);
+        // a hair proud of the skin, so it does not sink into it
+        g.translate(cx + (5.94 + 0.06) * n.x, G + 6.4 + (5.38 + 0.06) * n.y,
+          cz + (5.26 + 0.06) * n.z);
+        add(g, hex);
       }
 
       // the eyes
