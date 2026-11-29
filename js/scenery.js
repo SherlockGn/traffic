@@ -792,56 +792,97 @@ var Scenery = (function () {
       };
     }
 
-    // a big inflatable ball with a face on it
+    // a big inflatable cat, with a face on it
     function inflatable(cx, cz) {
-      // the ball
-      var shell = new THREE.SphereGeometry(6.4, 20, 14);
-      shell.scale(1, 0.9, 1);
-      shell.translate(cx, G + 6.2, cz);
-      add(shell, 0x594aa0);
+      var CREAM = 0xf7efe0;
+      var FUR = 0xe8a24c;
 
-      // the green patches on it
-      var spots = [[0.8, 0.4], [2.3, 0.1], [3.5, 1.1], [4.9, 0.5], [1.5, 2.3], [5.4, 2.0]];
-      for (var i = 0; i < spots.length; i++) {
-        var a = spots[i][0], e = spots[i][1];
-        var px = cx + Math.cos(a) * Math.cos(e) * 6.1;
-        var py = G + 6.2 + Math.sin(e) * 5.5;
-        var pz = cz + Math.sin(a) * Math.cos(e) * 6.1;
-        var spot = new THREE.SphereGeometry(1.7, 12, 10);
-        spot.translate(px, py, pz);
-        add(spot, 0x3fa58c);
-      }
+      // the body it stands on
+      var body = new THREE.SphereGeometry(4.8, 18, 14);
+      body.scale(1.3, 0.7, 1.15);
+      body.translate(cx, G + 2.6, cz);
+      add(body, FUR);
 
-      // the face on the front of it
-      var face = new THREE.SphereGeometry(3.4, 16, 12);
-      face.scale(1, 0.85, 0.45);
-      face.translate(cx, G + 6.6, cz + 5.1);
-      add(face, 0xf3c53f);
+      // the head
+      var head = new THREE.SphereGeometry(5.6, 20, 16);
+      head.scale(1.06, 0.96, 0.94);
+      head.translate(cx, G + 6.4, cz);
+      add(head, CREAM);
+
+      // the two ears
       for (var s = -1; s <= 1; s += 2) {
-        var eye = new THREE.SphereGeometry(1.1, 12, 10);
-        eye.scale(1, 1.15, 0.6);
-        eye.translate(cx + s * 1.5, G + 7.9, cz + 6.1);
-        add(eye, 0xfdfdf5);
-        var pupil = new THREE.SphereGeometry(0.55, 10, 8);
-        pupil.translate(cx + s * 1.5, G + 7.8, cz + 6.7);
-        add(pupil, 0x2a2438);
+        var ear = new THREE.ConeGeometry(2.5, 4.6, 3);
+        ear.rotateY(Math.PI / 2);
+        ear.rotateZ(s * 0.34);
+        ear.translate(cx + s * 3.1, G + 10.6, cz - 0.3);
+        add(ear, FUR);
+        var inner = new THREE.ConeGeometry(1.5, 3, 3);
+        inner.rotateY(Math.PI / 2);
+        inner.rotateZ(s * 0.34);
+        inner.translate(cx + s * 3.1, G + 10.5, cz + 0.9);
+        add(inner, 0xe89ba0);
       }
-      var mouth = new THREE.SphereGeometry(1.5, 14, 10);
-      mouth.scale(1.5, 0.7, 0.5);
-      mouth.translate(cx, G + 5.1, cz + 6.0);
-      add(mouth, 0x8c3040);
-      var tongue = new THREE.SphereGeometry(0.8, 10, 8);
-      tongue.scale(1.2, 0.6, 0.4);
-      tongue.translate(cx, G + 4.8, cz + 6.3);
-      add(tongue, 0xe8757f);
 
-      // the little feet it stands on
-      for (i = 0; i < 4; i++) {
-        var fa = i / 4 * Math.PI * 2 + 0.6;
-        var foot = new THREE.SphereGeometry(1.6, 12, 10);
-        foot.scale(1.2, 0.55, 1);
-        foot.translate(cx + Math.cos(fa) * 3.4, G + 0.5, cz + Math.sin(fa) * 2.8);
-        add(foot, 0x3fa58c);
+      // the stripes on the forehead
+      for (var k = 0; k < 3; k++) {
+        var st = new THREE.BoxGeometry(0.9, 2.4, 0.8);
+        st.rotateX(-0.5);
+        st.translate(cx - 1.7 + k * 1.7, G + 10 + (k === 1 ? 0.3 : 0), cz + (k === 1 ? 3.6 : 3.3));
+        add(st, FUR);
+      }
+
+      // the eyes
+      for (s = -1; s <= 1; s += 2) {
+        var eye = new THREE.SphereGeometry(1.7, 14, 12);
+        eye.scale(1, 1.12, 0.5);
+        eye.translate(cx + s * 2.3, G + 7.1, cz + 4.6);
+        add(eye, 0xfffdf6);
+        var pupil = new THREE.SphereGeometry(0.8, 12, 10);
+        pupil.scale(0.85, 1.15, 0.7);
+        pupil.translate(cx + s * 2.3, G + 7.0, cz + 5.3);
+        add(pupil, 0x2b2536);
+        var shine = new THREE.SphereGeometry(0.3, 8, 6);
+        shine.translate(cx + s * 2.0, G + 7.7, cz + 5.8);
+        add(shine, 0xffffff);
+        // the pink cheeks
+        var cheek = new THREE.SphereGeometry(0.9, 10, 8);
+        cheek.scale(1.3, 0.7, 0.4);
+        cheek.translate(cx + s * 3.9, G + 5.6, cz + 4.4);
+        add(cheek, 0xf3a6a6);
+      }
+
+      // the nose and the mouth under it
+      var nose = new THREE.SphereGeometry(0.65, 10, 8);
+      nose.scale(1.25, 0.75, 0.7);
+      nose.translate(cx, G + 5.5, cz + 5.1);
+      add(nose, 0xe07a86);
+      var line = new THREE.BoxGeometry(0.22, 1.1, 0.22);
+      line.translate(cx, G + 4.7, cz + 5.0);
+      add(line, 0x4a3a3a);
+      for (s = -1; s <= 1; s += 2) {
+        var mouth = new THREE.TorusGeometry(0.85, 0.14, 6, 12, Math.PI);
+        mouth.rotateZ(s > 0 ? Math.PI : 0);
+        mouth.translate(cx + s * 0.85, G + 4.2, cz + 4.9);
+        add(mouth, 0x4a3a3a);
+      }
+
+      // the whiskers
+      for (s = -1; s <= 1; s += 2) {
+        for (i = 0; i < 3; i++) {
+          var wh = new THREE.BoxGeometry(3.2, 0.16, 0.16);
+          wh.rotateZ((i - 1) * 0.3);
+          wh.rotateY(s * 0.25);
+          wh.translate(cx + s * 4.4, G + 5.4 + (i - 1) * 0.9, cz + 3.4);
+          add(wh, 0xe6dccb);
+        }
+      }
+
+      // the front paws
+      for (s = -1; s <= 1; s += 2) {
+        var paw = new THREE.SphereGeometry(1.5, 12, 10);
+        paw.scale(1.1, 0.75, 1.2);
+        paw.translate(cx + s * 2.6, G + 1.1, cz + 3.4);
+        add(paw, CREAM);
       }
     }
 
