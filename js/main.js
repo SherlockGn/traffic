@@ -36,8 +36,8 @@
     valCars: document.getElementById('val-cars'),
     pause: document.getElementById('btn-pause'),
     reset: document.getElementById('btn-reset'),
-    night: document.getElementById('btn-night'),
-    rain: document.getElementById('btn-rain'),
+    time: document.getElementById('btn-time'),
+    weather: document.getElementById('btn-weather'),
     closed: document.getElementById('in-closed'),
     right: document.getElementById('in-right'),
     typeBox: document.getElementById('car-type'),
@@ -262,16 +262,26 @@
 
   el.reset.addEventListener('click', function () { rebuild(true); });
 
-  el.night.addEventListener('click', function () {
-    var on = el.night.textContent.indexOf('开') < 0;
-    scene3d.setNight(on);
-    el.night.textContent = on ? '夜景：开' : '夜景：关';
+  // the time of the day and the weather, both are a button that cycles
+  var TIMES = ['day', 'dusk', 'night'];
+  var TIME_LABEL = { day: '白天', dusk: '黄昏', night: '夜晚' };
+  var WEATHERS = ['clear', 'rain', 'snow', 'fog'];
+  var WEATHER_LABEL = { clear: '晴', rain: '雨', snow: '雪', fog: '雾' };
+  var timeIdx = 0;
+  var weatherIdx = 0;
+
+  el.time.addEventListener('click', function () {
+    timeIdx = (timeIdx + 1) % TIMES.length;
+    var t = TIMES[timeIdx];
+    scene3d.setTime(t);
+    el.time.textContent = '时段：' + TIME_LABEL[t];
   });
 
-  el.rain.addEventListener('click', function () {
-    var on = el.rain.textContent.indexOf('雨') < 0;
-    scene3d.setRain(on);
-    el.rain.textContent = on ? '天气：雨' : '天气：晴';
+  el.weather.addEventListener('click', function () {
+    weatherIdx = (weatherIdx + 1) % WEATHERS.length;
+    var w = WEATHERS[weatherIdx];
+    scene3d.setWeather(w);
+    el.weather.textContent = '天气：' + WEATHER_LABEL[w];
   });
 
   el.closed.addEventListener('change', function () { sim.setClosed(el.closed.checked); });

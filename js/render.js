@@ -795,8 +795,11 @@ var Scene3D = (function () {
 
     // the lights of the city and the windows of the houses, they only show
     // when the sun is down
-    var nightMode = false;
-    var rainMode = false;
+    var timeMode = 'day';        // day, dusk or night
+    var weatherMode = 'clear';    // clear, rain, snow or fog
+    var roadWet = false;          // the road is wet while it rains, and for a
+                                   // while after the rain has stopped
+    var dryTimer = 0;
     var nightMeshes = [];
     var groundMat = null;
     var roadMat = null;
@@ -828,8 +831,9 @@ var Scene3D = (function () {
       var half = Math.tan(camera.fov * Math.PI / 360) * dist;
       var wide = half * camera.aspect;
       var ext = Math.min(520, Math.max(wide, half) * 1.8 + 30);
+      var so = sunOffset();
       sun.target.position.set(camPose.tx, 0, camPose.tz);
-      sun.position.set(camPose.tx + 220, 330, camPose.tz + 170);
+      sun.position.set(camPose.tx + so.x, so.y, camPose.tz + so.z);
       var sc = sun.shadow.camera;
       sc.left = -ext;
       sc.right = ext;
@@ -928,43 +932,127 @@ var Scene3D = (function () {
       }
     }
 
-    // switch the map between day and night: the sun goes down, the sky goes
-    // dark and the lights of the city come on
+    // two colours into one
+    function mixCol(a, b, t) {
+      return new THREE.Color(a).lerp(new THREE.Color(b), t).getHex();
+    }
+
+    // the colour of the ground under the map
+    function groundColor() {
+      if (weatherMode === 'snow') return 0x8d97a1;
+      if (roadWet) return 0x0d1116;
+      return timeMode === 'night' ? 0x080b10 : 0x10151b;
+    }
+
+    // the sun does not stand in the same place all day: at dusk it is low and
+    // throws long shadows over the map
+    function sunOffset() {
+      if (timeMode === 'dusk') return { x: 300, y: 150, z: 250 };
+      return { x: 220, y: 330, z: 170 };
+    }
+
+    // the light of the day, of the dusk and of the night, pulled down by the
+    // weather
     function applyLight() {
-      var dark = nightMode;
-      var wet = rainMode;
-      scene.background.set(dark ? 0x05070c : BG);
-      sun.color.set(dark ? (wet ? 0x7f92b8 : 0x8ea6d6) : (wet ? 0xd8dee6 : 0xffffff));
-      sun.intensity = dark ? (wet ? 0.16 : 0.26) : (wet ? 0.30 : 0.52);
-      amb.intensity = dark ? (wet ? 0.09 : 0.11) : (wet ? 0.15 : 0.18);
-      hemi.color.set(dark ? 0x27374f : (wet ? 0x8c97a4 : 0x9db4d6));
-      hemi.intensity = dark ? 0.30 : (wet ? 0.34 : 0.30);
-      fill.intensity = dark ? (wet ? 0.05 : 0.08) : (wet ? 0.10 : 0.16);
-      if (groundMat) groundMat.color.set(dark ? 0x080b10 : (wet ? 0x0d1116 : 0x10151b));
-      if (roadMat) {
-        roadMat.roughness = wet ? 0.32 : 0.95;
-        roadMat.metalness = wet ? 0.35 : 0;
+      var night = timeMode === 'night';
+      var dusk = timeMode === 'dusk';
+      var wet = roadWet;
+      var rainy = weatherMode === 'rain';
+      var snowy = weatherMode === 'snow';
+      var foggy = weatherMode === 'fog';
+
+      var sunCol, sunInt, ambInt, hemiCol, hemiInt, fillCol, fillInt;
+      if (night) {
+        sunCol = 0x8ea6d6; sunInt = 0.26; ambInt = 0.11;
+        hemiCol = 0x27374f; hemiInt = 0.30; fillCol = 0x9fb4d8; fillInt = 0.08;
+      } else if (dusk) {
+        sunCol = 0xffa85c; sunInt = 0.42; ambInt = 0.17;
+        hemiCol = 0x8f7f9c; hemiInt = 0.30; fillCol = 0xffc48a; fillInt = 0.14;
+      } else {
+        sunCol = 0xffffff; sunInt = 0.52; ambInt = 0.18;
+        hemiCol = 0x9db4d6; hemiInt = 0.30; fillCol = 0xbcd0f0; fillInt = 0.16;
       }
-      if (scene.fog) scene.fog.color.setHex(dark ? 0x1a2230 : 0x6d7a88);
+      // the weather dims the sun and cools the light
+      if (rainy) {
+        sunCol = 0xd8dee6; sunInt *= 0.58; ambInt *= 0.8;
+        hemiCol = 0x8c97a4; hemiInt *= 1.1; fillInt *= 0.65;
+      } else if (snowy) {
+        sunInt *= 0.82; ambInt *= 1.05;
+        hemiCol = 0xc3d2e2; hemiInt *= 1.15; fillInt *= 0.9;
+      } else if (foggy) {
+        sunCol = 0xd6dade; sunInt *= 0.42; ambInt *= 1.15;
+        hemiCol = 0xb8c0c6; hemiInt *= 1.25; fillInt *= 0.5;
+      }
+      if (night && wet) { sunCol = 0x7f92b8; sunInt *= 0.62; ambInt *= 0.8; }
+
+      sun.color.set(sunCol);
+      sun.intensity = sunInt;
+      amb.intensity = ambInt;
+      hemi.color.set(hemiCol);
+      hemi.intensity = hemiInt;
+      fill.color.set(fillCol);
+      fill.intensity = fillInt;
+
+      scene.background.set(sky.bottomHex());
+
+      if (groundMat) groundMat.color.set(groundColor());
+      if (roadMat) {
+        if (snowy) {
+          // the snow lies on the road as well
+          roadMat.color.set(mixCol(COL.road, 0xdfe6ec, 0.55));
+          roadMat.roughness = 0.9;
+          roadMat.metalness = 0;
+        } else {
+          roadMat.color.set(COL.road);
+          roadMat.roughness = wet ? 0.32 : 0.95;
+          roadMat.metalness = wet ? 0.35 : 0;
+        }
+      }
+      // the mist takes the colour of the horizon, so the two do not show
+      if (scene.fog) scene.fog.color.setHex(sky.horizonHex());
       if (wetMesh) wetMesh.visible = wet;
     }
 
-    function setNight(v) {
-      nightMode = !!v;
-      sky.setNight(nightMode);
-      applyLight();
-      for (var i = 0; i < nightMeshes.length; i++) nightMeshes[i].visible = nightMode;
+    // the mist in the air: none on a clear day, thick when it is foggy
+    function applyFog() {
+      if (weatherMode === 'clear') {
+        scene.fog = null;
+        return;
+      }
+      var near = 380, far = 1200;
+      if (weatherMode === 'snow') { near = 300; far = 1000; }
+      else if (weatherMode === 'fog') { near = 70; far = 460; }
+      scene.fog = new THREE.Fog(0x6d7a88, near, far);
     }
 
-    // the weather: rain dims the light and leaves the road wet
-    function setRain(v) {
-      rainMode = !!v;
-      sky.setRain(rainMode);
-      if (rainMode) {
-        if (!scene.fog) scene.fog = new THREE.Fog(0x6d7a88, 420, 1250);
+    // the time of the day: the sun goes down and the lights of the city
+    // come on
+    function setTime(m) {
+      timeMode = (m === 'dusk' || m === 'night') ? m : 'day';
+      sky.setTime(timeMode);
+      applyLight();
+      var lamps = timeMode !== 'day';
+      for (var i = 0; i < nightMeshes.length; i++) nightMeshes[i].visible = lamps;
+    }
+
+    // the weather: rain dims the light and leaves the road wet, snow covers
+    // the map in white, fog hides the far side of it
+    function setWeather(m) {
+      var wasRain = weatherMode === 'rain';
+      weatherMode = (m === 'rain' || m === 'snow' || m === 'fog') ? m : 'clear';
+      sky.setWeather(weatherMode);
+      if (weatherMode === 'rain') {
+        roadWet = true;
+        dryTimer = 0;
+      } else if (wasRain && weatherMode === 'clear') {
+        // the rain has just stopped, the road stays wet for a while
+        roadWet = true;
+        dryTimer = 22;
       } else {
-        scene.fog = null;
+        roadWet = false;
+        dryTimer = 0;
       }
+      applyFog();
       applyLight();
     }
 
@@ -1038,13 +1126,14 @@ var Scene3D = (function () {
       }
       cam.tx = (fx0 + fx1) / 2;
       cam.tz = (fz0 + fz1) / 2;
+      var so2 = sunOffset();
       sun.target.position.set(cam.tx, 0, cam.tz);
-      sun.position.set(cam.tx + 220, 330, cam.tz + 170);
+      sun.position.set(cam.tx + so2.x, so2.y, cam.tz + so2.z);
 
       var ground = new THREE.Mesh(
         new THREE.PlaneGeometry(30000, 30000),
         groundMat = new THREE.MeshStandardMaterial({
-          color: nightMode ? 0x080b10 : 0x10151b, roughness: 1
+          color: groundColor(), roughness: 1
         })
       );
       ground.rotation.x = -Math.PI / 2;
@@ -1103,7 +1192,7 @@ var Scene3D = (function () {
           vertexColors: true, transparent: true, opacity: 0.94
         })
       );
-      glowMesh.visible = nightMode;
+      glowMesh.visible = timeMode !== 'day';
       staticGroup.add(glowMesh);
       nightMeshes.push(glowMesh);
 
@@ -1121,22 +1210,22 @@ var Scene3D = (function () {
           'gl_FragColor = vec4(glowColor, a * 0.5); }'
       });
       var poolMesh = new THREE.Mesh(mergeColored(city.pools), poolMat);
-      poolMesh.visible = nightMode;
+      poolMesh.visible = timeMode !== 'day';
       staticGroup.add(poolMesh);
       nightMeshes.push(poolMesh);
 
-      // the puddles in the road, they only show while it rains
+      // the puddles in the road, they only show while the road is wet
       wetMesh = new THREE.Mesh(
         mergeColored(city.wet),
         new THREE.MeshStandardMaterial({
           vertexColors: true, roughness: 0.06, metalness: 0.75
         })
       );
-      wetMesh.visible = rainMode;
+      wetMesh.visible = roadWet;
       staticGroup.add(wetMesh);
 
       roadMat = new THREE.MeshStandardMaterial({
-        color: COL.road, roughness: rainMode ? 0.32 : 0.95, metalness: rainMode ? 0.35 : 0
+        color: COL.road, roughness: roadWet ? 0.32 : 0.95, metalness: roadWet ? 0.35 : 0
       });
       var boxMat = new THREE.MeshStandardMaterial({ color: COL.box, roughness: 0.95 });
       var edgeMat = new THREE.MeshStandardMaterial({ color: COL.edge, roughness: 0.9 });
@@ -1722,6 +1811,9 @@ var Scene3D = (function () {
           lens: axisMats, halo: axisHalos, trim: axisTrims
         });
       }
+
+      // the light of the day and the weather fit the new map
+      applyLight();
     }
 
     /* ------------------------------------------------------- drawing */
@@ -1896,6 +1988,16 @@ var Scene3D = (function () {
       sceneryClock += dt || 0;
       for (var a = 0; a < sceneryActors.length; a++) sceneryActors[a].update(sceneryClock);
       sky.update(dt || 0, cam.tx, cam.tz);
+
+      // the road dries up a while after the rain has stopped
+      if (dryTimer > 0) {
+        dryTimer -= dt || 0;
+        if (dryTimer <= 0) {
+          dryTimer = 0;
+          roadWet = false;
+          applyLight();
+        }
+      }
 
       updateCamera(dt || 0, sim);
       updateShadow();
@@ -2106,8 +2208,8 @@ var Scene3D = (function () {
       zoom: zoom,
       zoomBy: zoomBy,
       resize: resize,
-      setNight: setNight,
-      setRain: setRain
+      setTime: setTime,
+      setWeather: setWeather
     };
   }
 
